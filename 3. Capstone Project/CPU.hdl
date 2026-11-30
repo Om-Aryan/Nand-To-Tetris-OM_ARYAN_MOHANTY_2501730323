@@ -1,0 +1,43 @@
+// CPU.hdl - Hack CPU
+CHIP CPU {
+    IN  inM[16], instruction[16], reset;
+    OUT outM[16], writeM, addressM[15], pc[15];
+
+    PARTS:
+    // A-instruction when bit 15 = 0
+    Not(in=instruction[15], out=isA);
+
+    // A register: loads instruction (A-instr) or ALU output (C-instr with dest A)
+    Mux16(a=aluout, b=instruction, sel=isA, out=ain);
+    Or(a=isA, b=instruction[5], out=loadA);
+    ARegister(in=ain, load=loadA, out=aout, out[0..14]=addressM);
+
+    // ALU second operand: A or M (a-bit = instruction[12])
+    And(a=instruction[15], b=instruction[12], out=useM);
+    Mux16(a=aout, b=inM, sel=useM, out=y);
+
+    // D register
+    And(a=instruction[15], b=instruction[4], out=loadD);
+    DRegister(in=aluout, load=loadD, out=dout);
+
+    ALU(x=dout, y=y,
+        zx=instruction[11], nx=instruction[10],
+        zy=instruction[9],  ny=instruction[8],
+        f=instruction[7],   no=instruction[6],
+        out=aluout, out=outM, zr=zr, ng=ng);
+
+    // write to memory
+    And(a=instruction[15], b=instruction[3], out=writeM);
+
+    // jump logic
+    Or(a=zr, b=ng, out=zrng);
+    Not(in=zrng, out=pos);
+    And(a=instruction[2], b=ng,  out=j1);
+    And(a=instruction[1], b=zr,  out=j2);
+    And(a=instruction[0], b=pos, out=j3);
+    Or(a=j1, b=j2, out=j12);
+    Or(a=j12, b=j3, out=jmp);
+    And(a=jmp, b=instruction[15], out=doJump);
+
+    PC(in=aout, load=doJump, inc=true, reset=reset, out[0..14]=pc);
+}
